@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+.venv
+
+# Datos sensibles - NO subir
+*.csv
+*.xlsx
+*.xls
+*.pkl
+*.pickle
+data/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Modelos entrenados (si los guardas localmente)
+models/*.pkl
+models/*.pickle
+

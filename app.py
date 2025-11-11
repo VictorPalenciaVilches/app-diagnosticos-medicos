@@ -28,6 +28,18 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+with st.container():
+    st.markdown("## 🩺 Bienvenido al Sistema de Predicción de Diagnósticos")
+    st.markdown("""
+    Sigue estos pasos para aprovechar la aplicación:
+
+    1. Ve a **“Cargar y Entrenar Modelo”** y sube el dataset para entrenar los algoritmos.
+    2. Cuando el modelo esté entrenado, utiliza **“Predicción Individual”** para evaluar un paciente.
+    3. Para analizar múltiples pacientes, abre **“Predicción por Lotes”** y procesa tu archivo.
+
+    > Tip: Puedes ajustar todos los campos del dataset desde el formulario individual.
+    """)
+
 # Inicializar session state
 if 'model_trained' not in st.session_state:
     st.session_state.model_trained = False
@@ -43,6 +55,8 @@ if 'feature_names' not in st.session_state:
     st.session_state.feature_names = []
 if 'numeric_cols' not in st.session_state:
     st.session_state.numeric_cols = []
+if 'feature_dtypes' not in st.session_state:
+    st.session_state.feature_dtypes = {}
 if 'model_metrics' not in st.session_state:
     st.session_state.model_metrics = {}
 if 'y_test' not in st.session_state:
@@ -52,6 +66,20 @@ if 'y_pred' not in st.session_state:
 
 # Sidebar para navegación
 st.sidebar.title(" Navegación")
+st.sidebar.markdown("---")
+
+with st.sidebar.container():
+    st.markdown("### 🧭 Cómo empezar")
+    st.markdown("""
+    1. Carga los datos y entrena el modelo.
+    2. Realiza una predicción individual.
+    3. Opcional: carga un archivo para predicciones por lotes.
+    """)
+    if st.session_state.model_trained:
+        st.success("✅ Modelo entrenado y disponible.")
+    else:
+        st.warning("⚠️ Entrena un modelo para habilitar todas las páginas.")
+
 st.sidebar.markdown("---")
 
 # Opciones de navegación
@@ -73,6 +101,12 @@ else:
 if page == "Cargar y Entrenar Modelo":
     st.title(" Cargar Dataset y Entrenar Modelo")
     st.markdown("---")
+    st.info("""
+    **Pasos en esta página**
+    1. Sube un archivo CSV o Excel con la columna `diagnosis`.
+    2. Revisa la vista previa para validar los datos.
+    3. Haz clic en **ENTRENAR MODELO** y espera los resultados.
+    """)
     
     # File uploader
     uploaded_file = st.file_uploader(
@@ -153,6 +187,7 @@ if page == "Cargar y Entrenar Modelo":
                             st.session_state.use_scaled = best_result['use_scaled']
                             st.session_state.feature_names = X.columns.tolist()
                             st.session_state.numeric_cols = numeric_cols
+                            st.session_state.feature_dtypes = {col: str(dtype) for col, dtype in X.dtypes.items()}
                             st.session_state.y_test = y_test
                             st.session_state.y_pred = best_result['y_pred']
                             
@@ -247,6 +282,12 @@ elif page == "Predicción Individual":
     
     st.title(" Predicción Individual de Diagnóstico")
     st.markdown("---")
+    st.info("""
+    **Cómo usar esta página**
+    - Completa los datos principales del paciente.
+    - Despliega **“Ajustar todos los campos del dataset”** para editar el resto de variables.
+    - Pulsa **PREDECIR DIAGNÓSTICO** para ver resultado y probabilidades.
+    """)
     
     with st.form("prediction_form"):
         st.subheader("Datos del Paciente")
@@ -286,37 +327,78 @@ elif page == "Predicción Individual":
             ALT = st.number_input("ALT (U/L)", min_value=0.0, max_value=500.0, value=25.0, step=1.0)
             creatinine = st.number_input("Creatinina (mg/dL)", min_value=0.0, max_value=10.0, value=1.0, step=0.1)
             bilirubin = st.number_input("Bilirrubina total (mg/dL)", min_value=0.0, max_value=50.0, value=1.0, step=0.1)
-        
+
+        input_data = {
+            'gender': gender,
+            'age': age,
+            'origin': origin,
+            'occupation': occupation,
+            'fever': fever,
+            'headache': headache,
+            'myalgias': myalgias,
+            'vomiting': vomiting,
+            'jaundice': jaundice,
+            'hemorrhages': hemorrhages,
+            'hematocrit': hematocrit,
+            'hemoglobin': hemoglobin,
+            'platelets': platelets,
+            'white_blood_cells': white_blood_cells,
+            'AST': AST,
+            'ALT': ALT,
+            'creatinine': creatinine,
+            'bilirubin': bilirubin
+        }
+
+        auto_handled_features = {
+            'male', 'female',
+            'urban_origin', 'rural_origin',
+            'age',
+            'fever', 'headache', 'myalgias', 'vomiting', 'jaundice', 'hemorrhages',
+            'hematocrit', 'hemoglobin', 'platelets', 'white_blood_cells',
+            'AST', 'ALT', 'creatinine', 'bilirubin'
+        }
+        occupation_aliases = {'occupation', 'homemaker', 'student', 'professional', 'unemployed', 'retired', 'other'}
+        occupation_related = {
+            col for col in st.session_state.feature_names
+            if any(alias in col.lower() for alias in occupation_aliases)
+        }
+        auto_handled_features.update(occupation_related)
+
+        remaining_features = [
+            col for col in st.session_state.feature_names
+            if col not in auto_handled_features
+        ]
+
+        remaining_numeric = [col for col in remaining_features if col in st.session_state.numeric_cols]
+        remaining_categorical = [col for col in remaining_features if col not in st.session_state.numeric_cols]
+
+        if remaining_features:
+            with st.expander(" Ajustar todos los campos del dataset", expanded=False):
+                if remaining_numeric:
+                    st.markdown("#### Indicadores numéricos adicionales")
+                    for col in remaining_numeric:
+                        dtype = st.session_state.feature_dtypes.get(col, "")
+                        if "int" in dtype:
+                            input_data[col] = st.number_input(col, value=0, step=1)
+                        else:
+                            input_data[col] = st.number_input(col, value=0.0, step=0.1)
+                if remaining_categorical:
+                    st.markdown("#### Variables binarias o categóricas adicionales")
+                    for col in remaining_categorical:
+                        input_data[col] = 1 if st.checkbox(col) else 0
+
+        missing_columns = set(st.session_state.feature_names) - (set(input_data.keys()) | auto_handled_features)
+        if missing_columns:
+            st.caption(f"Algunas columnas sin valor explícito se completarán como 0 por defecto: {len(missing_columns)} campos.")
+
         submitted = st.form_submit_button(" PREDECIR DIAGNÓSTICO", use_container_width=True, type="primary")
         
         if submitted:
-            # Preparar datos de entrada
-            input_data = {
-                'gender': gender,
-                'age': age,
-                'origin': origin,
-                'occupation': occupation,
-                'fever': fever,
-                'headache': headache,
-                'myalgias': myalgias,
-                'vomiting': vomiting,
-                'jaundice': jaundice,
-                'hemorrhages': hemorrhages,
-                'hematocrit': hematocrit,
-                'hemoglobin': hemoglobin,
-                'platelets': platelets,
-                'white_blood_cells': white_blood_cells,
-                'AST': AST,
-                'ALT': ALT,
-                'creatinine': creatinine,
-                'bilirubin': bilirubin
-            }
-            
             with st.spinner("Procesando predicción..."):
                 try:
                     # Preparar características
                     features = prepare_features_for_prediction(
-                        input_data,
+                        input_data.copy(),
                         st.session_state.feature_names
                     )
                     
@@ -344,10 +426,7 @@ elif page == "Predicción Individual":
                     
                     with col1:
                         st.markdown(f"### Diagnóstico Predicho:")
-                        st.markdown(
-                            f"<h2 style='color: {color};'>{predicted_disease}</h2>",
-                            unsafe_allow_html=True
-                        )
+                        st.markdown(f"#### {predicted_disease}")
                         st.metric("Confianza", confidence)
                         st.metric("Probabilidad", f"{max_prob:.2f}%")
                     
@@ -365,7 +444,8 @@ elif page == "Predicción Individual":
                             color='Enfermedad',
                             color_discrete_map=DIAGNOSIS_COLORS,
                             text='Probabilidad (%)',
-                            title="Probabilidades de Predicción"
+                            title="Probabilidades de Predicción",
+                            template="simple_white"
                         )
                         fig.update_traces(texttemplate='%{text:.1f}%', textposition='outside')
                         fig.update_layout(yaxis_range=[0, 100], showlegend=False)
@@ -391,6 +471,13 @@ elif page == "Predicción por Lotes":
     
     st.title(" Predicción por Lotes")
     st.markdown("---")
+    st.info("""
+    **Qué hacer aquí**
+    1. Sube un CSV o Excel con múltiples pacientes (mismas columnas del entrenamiento).
+    2. Pulsa **PROCESAR PREDICCIONES** para obtener resultados.
+    3. Si el archivo incluye `diagnosis`, verás métricas y matriz de confusión.
+    4. Descarga las predicciones en CSV desde el enlace final.
+    """)
     
     uploaded_file = st.file_uploader(
         "Sube un archivo CSV o Excel con datos de múltiples pacientes",

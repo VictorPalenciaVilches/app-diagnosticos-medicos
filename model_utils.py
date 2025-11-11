@@ -222,6 +222,14 @@ def prepare_features_for_prediction(input_data: Dict, feature_names: List[str]) 
         if lab in input_data and lab in feature_names:
             features[lab] = input_data[lab]
     
+    # Asignar directamente cualquier característica cuyo nombre coincida
+    for key, value in input_data.items():
+        if key in feature_names:
+            if isinstance(value, bool):
+                features[key] = int(value)
+            else:
+                features[key] = value
+
     # Asegurar que todas las columnas estén presentes
     features = features.reindex(columns=feature_names, fill_value=0)
     
